@@ -102,9 +102,33 @@
   .forecast-card .details { display: flex; justify-content: center; gap: 12px; font-size: 11px; color: #94a3b8; }
   .forecast-card .detail-item { display: flex; align-items: center; gap: 3px; }
 
+  /* Leaflet dark theme */
+  .leaflet-tile-pane { filter: invert(1) hue-rotate(200deg) saturate(1.5) brightness(0.7); }
+  .leaflet-control-attribution { background: rgba(15,23,42,0.85) !important; color: #94a3b8 !important; font-size: 9px !important; }
+  .leaflet-control-attribution a { color: #60a5fa !important; }
+  .leaflet-control-zoom a { background: rgba(30,41,59,0.9) !important; color: #e2e8f0 !important; border-color: rgba(148,163,184,0.2) !important; }
+  .leaflet-control-zoom a:hover { background: rgba(51,65,85,0.9) !important; }
+  .leaflet-popup-content-wrapper { background: rgba(30,41,59,0.95); color: #e2e8f0; border-radius: 12px; }
+  .leaflet-popup-tip { background: rgba(30,41,59,0.95); }
+  .leaflet-popup-close-button { color: #94a3b8 !important; }
+
+  /* Radar map */
+  .radar-section { margin-top: 20px; margin-bottom: 16px; }
+  .radar-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 1.2px; color: #94a3b8; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .radar-title::after { content:''; flex:1; height:1px; background:rgba(148,163,184,0.15); }
+  #radarMap { width: 100%; height: 220px; border-radius: 14px; overflow: hidden; border: 1px solid rgba(148,163,184,0.1); }
+  .radar-controls { display: flex; align-items: center; gap: 8px; margin-top: 8px; justify-content: space-between; }
+  .radar-legend { font-size: 11px; color: #64748b; display: flex; align-items: center; gap: 6px; }
+  .radar-legend .bar { width: 80px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, transparent 0%, rgba(34,197,94,0.6) 25%, rgba(59,130,246,0.7) 50%, rgba(168,85,247,0.8) 75%, rgba(239,68,68,0.9) 100%); }
+  .radar-btn { background: rgba(51,65,85,0.6); border: 1px solid rgba(148,163,184,0.15); color: #cbd5e1; padding: 4px 12px; border-radius: 8px; font-size: 12px; cursor: pointer; transition: all 0.2s; }
+  .radar-btn:hover { background: rgba(51,65,85,0.9); border-color: rgba(148,163,184,0.3); }
+  .radar-btn.active { background: rgba(59,130,246,0.3); border-color: rgba(59,130,246,0.5); color: #f8fafc; }
+
   @media (max-width: 720px) {
     .forecast-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
     .forecast-card:last-child { grid-column: span 2; }
+    #radarMap { height: 180px; }
+
   }
 
   @media (max-width: 480px) {
@@ -190,6 +214,25 @@
     <div class="forecast-title">3-Day Forecast</div>
     <div class="forecast-grid" id="forecastGrid"></div>
 
+    <!-- Live Radar Map -->
+    <div class="radar-section">
+      <div class="radar-title">Live Weather Radar</div>
+      <div id="radarMap"></div>
+      <div class="radar-controls">
+        <span style="font-size:12px;color:#94a3b8;">⏱️ <span id="radarTime">Loading...</span></span>
+        <div style="display:flex;gap:6px;">
+          <button class="radar-btn" id="radarPrev" title="Previous frame">◀</button>
+          <button class="radar-btn active" id="radarPlay" title="Play/Pause">▶ Play</button>
+          <button class="radar-btn" id="radarNext" title="Next frame">▶▶</button>
+        </div>
+        <div class="radar-legend">
+          <span>Light</span>
+          <div class="bar"></div>
+          <span>Heavy</span>
+        </div>
+      </div>
+    </div>
+
     <div class="footnotes" id="footnotes">
       <!-- Filled by JS -->
     </div>
@@ -200,6 +243,7 @@
   </div>
 </div>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 // ─── Weather Code to Description + Icon ───
 function getWeatherInfo(code, isDay) {
@@ -292,7 +336,7 @@ function renderWeatherIcon(code, isDay) {
         <ellipse cx="170" cy="60" rx="24" ry="16" fill="${cloudColor}"/>
         <ellipse cx="150" cy="63" rx="30" ry="18" fill="${code <= 3 ? '#d1d5db' : cloudColor}"/>
         ${extraElements}
-        <style>@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}</style>
+  <style>@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}</style>
       </svg>
       <div class="weather-label">
         <span class="main-line">${info.icon} ${info.desc.split(' ')[0]}</span><br/>
@@ -382,6 +426,114 @@ function renderForecast(forecast) {
 function windDir(deg) {
   const dirs = ['N','NE','E','SE','S','SW','W','NW'];
   return dirs[Math.round(deg / 45) % 8];
+}
+
+// ─── Weather Radar Map (RainViewer) ───
+let radarMap = null;
+let radarLayer = null;
+let radarTimestamps = [];
+let radarFrameIndex = 0;
+let radarPlayInterval = null;
+
+function initRadarMap() {
+  const mapEl = document.getElementById('radarMap');
+  if (!mapEl) return;
+
+  radarMap = L.map('radarMap', {
+    center: [41.98, -87.66],
+    zoom: 9,
+    zoomControl: true,
+    attributionControl: true,
+    worldCopyJump: false
+  });
+
+  // RainViewer radar tiles (free, no API key)
+  radarLayer = L.tileLayer(
+    'https://tile.rainviewer.com.eu/radar/{z}/{x}/{y}/2/1_1.png',
+    { crossOrigin: true, tileSize: 512 }
+  );
+
+  radarMap.addLayer(radarLayer);
+
+  // Load available timestamps
+  fetch('https://api.rainviewer.com/public/weather-maps.json')
+    .then(r => r.json())
+    .then(data => {
+      const radar = data.radar?.current || [];
+      if (radar.length > 0) {
+        radarTimestamps = radar.map(r => r.time);
+        // Start from the most recent frame
+        radarFrameIndex = radarTimestamps.length - 1;
+        updateRadarFrame();
+
+        document.getElementById('radarTime').textContent = formatRadarTime(
+          new Date(radarTimestamps[radarFrameIndex] * 1000)
+        );
+      }
+    })
+    .catch(err => console.error('Failed to load radar data:', err));
+
+  // Play/Pause button
+  document.getElementById('radarPlay').addEventListener('click', () => {
+    const btn = document.getElementById('radarPlay');
+    if (radarPlayInterval) {
+      clearInterval(radarPlayInterval);
+      radarPlayInterval = null;
+      btn.textContent = '▶ Play';
+      btn.classList.remove('active');
+    } else {
+      radarPlayInterval = setInterval(() => {
+        radarFrameIndex++;
+        if (radarFrameIndex >= radarTimestamps.length) radarFrameIndex = 0;
+        updateRadarFrame();
+      }, 1500);
+      btn.textContent = '⏸ Pause';
+      btn.classList.add('active');
+    }
+  });
+
+  // Previous frame
+  document.getElementById('radarPrev').addEventListener('click', () => {
+    if (radarFrameIndex > 0) {
+      radarFrameIndex--;
+      updateRadarFrame();
+    }
+  });
+
+  // Next frame
+  document.getElementById('radarNext').addEventListener('click', () => {
+    if (radarFrameIndex < radarTimestamps.length - 1) {
+      radarFrameIndex++;
+      updateRadarFrame();
+    }
+  });
+}
+
+function updateRadarFrame() {
+  if (!radarMap || !radarLayer || radarTimestamps.length === 0) return;
+
+  // Remove old layer and add new one with updated timestamp
+  const ts = radarTimestamps[radarFrameIndex];
+  const url = `https://tile.rainviewer.com.eu/radar/${ts}/512/{z}/{x}/{y}/2/1_1.png`;
+
+  if (radarLayer) {
+    radarMap.removeLayer(radarLayer);
+  }
+
+  radarLayer = L.tileLayer(url, { crossOrigin: true, tileSize: 512 });
+  radarMap.addLayer(radarLayer);
+
+  document.getElementById('radarTime').textContent = formatRadarTime(
+    new Date(ts * 1000)
+  );
+}
+
+function formatRadarTime(date) {
+  const now = new Date();
+  const diffMin = Math.round((date - now) / 60000);
+  if (diffMin === 0) return 'Now';
+  if (diffMin < 0) return `${Math.abs(diffMin)}m ago`;
+  return `in ${diffMin}m`;
 }
 
 // ─── Main Fetch & Render ───
@@ -516,6 +668,7 @@ async function fetchWeather() {
 // ─── Auto-refresh every 10 minutes ───
 fetchWeather();
 setInterval(fetchWeather, 10 * 60 * 1000); // 10 minutes
+initRadarMap();
 </script>
 
 </body>
