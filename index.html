@@ -439,74 +439,99 @@ function initRadarMap() {
   const mapEl = document.getElementById('radarMap');
   if (!mapEl) return;
 
-  radarMap = L.map('radarMap', {
-    center: [41.98, -87.66],
-    zoom: 9,
-    zoomControl: true,
-    attributionControl: true,
-    worldCopyJump: false
-  });
+  // Check if Leaflet is loaded
+  if (typeof L === 'undefined') {
+    console.error('Leaflet not loaded. Check network connection.');
+    const radarTime = document.getElementById('radarTime');
+    if (radarTime) radarTime.textContent = 'Map unavailable';
+    return;
+  }
 
-  // RainViewer radar tiles (free, no API key)
-  radarLayer = L.tileLayer(
-    'https://tile.rainviewer.com.eu/radar/{z}/{x}/{y}/2/1_1.png',
-    { crossOrigin: true, tileSize: 512 }
-  );
+  try {
+    radarMap = L.map('radarMap', {
+      center: [41.98, -87.66],
+      zoom: 9,
+      zoomControl: true,
+      attributionControl: true,
+      worldCopyJump: false
+    });
 
-  radarMap.addLayer(radarLayer);
+    // RainViewer radar tiles (free, no API key)
+    radarLayer = L.tileLayer(
+      'https://tile.rainviewer.com.eu/radar/{z}/{x}/{y}/2/1_1.png',
+      { crossOrigin: true, tileSize: 512 }
+    );
 
-  // Load available timestamps
-  fetch('https://api.rainviewer.com/public/weather-maps.json')
-    .then(r => r.json())
-    .then(data => {
-      const radar = data.radar?.current || [];
-      if (radar.length > 0) {
-        radarTimestamps = radar.map(r => r.time);
-        // Start from the most recent frame
-        radarFrameIndex = radarTimestamps.length - 1;
-        updateRadarFrame();
+    radarMap.addLayer(radarLayer);
 
-        document.getElementById('radarTime').textContent = formatRadarTime(
-          new Date(radarTimestamps[radarFrameIndex] * 1000)
-        );
+    // Invalidate size now that the map is created (container may have been hidden)
+    setTimeout(() => {
+      if (radarMap) radarMap.invalidateSize();
+    }, 100);
+
+    // Load available timestamps
+    fetch('https://api.rainviewer.com/public/weather-maps.json')
+      .then(r => r.json())
+      .then(data => {
+        const radar = data.radar?.current || [];
+        if (radar.length > 0) {
+          radarTimestamps = radar.map(r => r.time);
+          // Start from the most recent frame
+          radarFrameIndex = radarTimestamps.length - 1;
+          updateRadarFrame();
+
+          document.getElementById('radarTime').textContent = formatRadarTime(
+            new Date(radarTimestamps[radarFrameIndex] * 1000)
+          );
+        } else {
+          console.warn('No radar frames available');
+        }
+      })
+      .catch(err => {
+        console.error('Failed to load radar data:', err);
+        const radarTime = document.getElementById('radarTime');
+        if (radarTime) radarTime.textContent = 'Radar unavailable';
+      });
+
+    // Play/Pause button
+    document.getElementById('radarPlay').addEventListener('click', () => {
+      const btn = document.getElementById('radarPlay');
+      if (radarPlayInterval) {
+        clearInterval(radarPlayInterval);
+        radarPlayInterval = null;
+        btn.textContent = '▶ Play';
+        btn.classList.remove('active');
+      } else {
+        radarPlayInterval = setInterval(() => {
+          radarFrameIndex++;
+          if (radarFrameIndex >= radarTimestamps.length) radarFrameIndex = 0;
+          updateRadarFrame();
+        }, 1500);
+        btn.textContent = '⏸ Pause';
+        btn.classList.add('active');
       }
-    })
-    .catch(err => console.error('Failed to load radar data:', err));
+    });
 
-  // Play/Pause button
-  document.getElementById('radarPlay').addEventListener('click', () => {
-    const btn = document.getElementById('radarPlay');
-    if (radarPlayInterval) {
-      clearInterval(radarPlayInterval);
-      radarPlayInterval = null;
-      btn.textContent = '▶ Play';
-      btn.classList.remove('active');
-    } else {
-      radarPlayInterval = setInterval(() => {
-        radarFrameIndex++;
-        if (radarFrameIndex >= radarTimestamps.length) radarFrameIndex = 0;
+    // Previous frame
+    document.getElementById('radarPrev').addEventListener('click', () => {
+      if (radarFrameIndex > 0) {
+        radarFrameIndex--;
         updateRadarFrame();
-      }, 1500);
-      btn.textContent = '⏸ Pause';
-      btn.classList.add('active');
-    }
-  });
+      }
+    });
 
-  // Previous frame
-  document.getElementById('radarPrev').addEventListener('click', () => {
-    if (radarFrameIndex > 0) {
-      radarFrameIndex--;
-      updateRadarFrame();
-    }
-  });
-
-  // Next frame
-  document.getElementById('radarNext').addEventListener('click', () => {
-    if (radarFrameIndex < radarTimestamps.length - 1) {
-      radarFrameIndex++;
-      updateRadarFrame();
-    }
-  });
+    // Next frame
+    document.getElementById('radarNext').addEventListener('click', () => {
+      if (radarFrameIndex < radarTimestamps.length - 1) {
+        radarFrameIndex++;
+        updateRadarFrame();
+      }
+    });
+  } catch (err) {
+    console.error('Failed to initialize radar map:', err);
+    const radarTime = document.getElementById('radarTime');
+    if (radarTime) radarTime.textContent = 'Map error';
+  }
 }
 
 function updateRadarFrame() {
@@ -657,6 +682,11 @@ async function fetchWeather() {
     // Show content, hide loading
     document.getElementById('loadingState').style.display = 'none';
     document.getElementById('weatherContent').style.display = 'block';
+
+    // Trigger map render now that the container is visible
+    if (radarMap) {
+      setTimeout(() => radarMap.invalidateSize(), 100);
+    }
 
   } catch (err) {
     console.error('Weather fetch error:', err);
