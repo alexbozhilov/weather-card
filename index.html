@@ -464,12 +464,8 @@ function initRadarMap() {
     );
     radarMap.addLayer(baseLayer);
 
-    radarLayer = L.tileLayer(
-      'https://tilecache.rainviewer.com/radar/{z}/{x}/{y}/2/1_1.png',
-      { crossOrigin: true, tileSize: 512, opacity: 0.7 }
-    );
-
-    radarMap.addLayer(radarLayer);
+    // Don't add default radar layer yet — RainViewer requires a session path
+    // The actual radar layer will be added after the API responds
 
     // Invalidate size now that the map is created (container may have been hidden)
     setTimeout(() => {
@@ -543,18 +539,19 @@ function initRadarMap() {
 }
 
 function updateRadarFrame() {
-  if (!radarMap || !radarLayer || radarTimestamps.length === 0) return;
+  if (!radarMap || radarTimestamps.length === 0) return;
 
   // Remove old layer and add new one with updated timestamp
   const frame = radarTimestamps[radarFrameIndex];
-  // Use the session path from the API response for tile URLs
-  const url = `https://tilecache.rainviewer.com${frame.path}/{z}/{x}/{y}/2/1_1.png`;
 
-  if (radarLayer) {
+  // Remove existing radar layer if present (may not exist on first call)
+  if (radarLayer && radarMap.hasLayer(radarLayer)) {
     radarMap.removeLayer(radarLayer);
   }
 
-  radarLayer = L.tileLayer(url, { crossOrigin: true, tileSize: 512 });
+  // Use the session path from the API response for tile URLs
+  const url = `https://tilecache.rainviewer.com${frame.path}/{z}/{x}/{y}/2/1_1.png`;
+  radarLayer = L.tileLayer(url, { crossOrigin: true, tileSize: 512, opacity: 0.7 });
   radarMap.addLayer(radarLayer);
 
   document.getElementById('radarTime').textContent = formatRadarTime(
