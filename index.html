@@ -684,8 +684,10 @@ async function fetchWeather() {
     document.getElementById('loadingState').style.display = 'none';
     document.getElementById('weatherContent').style.display = 'block';
 
-    // Trigger map render now that the container is visible
-    if (radarMap) {
+    // Initialize radar map now that the container is visible
+    if (!radarMap) {
+      initRadarMap();
+    } else {
       setTimeout(() => radarMap.invalidateSize(), 100);
     }
 
@@ -699,7 +701,6 @@ async function fetchWeather() {
 // ─── Auto-refresh every 10 minutes ───
 fetchWeather();
 setInterval(fetchWeather, 10 * 60 * 1000); // 10 minutes
-initRadarMap();
 </script>
 
 </body>
