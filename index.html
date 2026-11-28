@@ -457,10 +457,16 @@ function initRadarMap() {
       worldCopyJump: false
     });
 
-    // RainViewer radar tiles (free, no API key)
+    // RainViewer radar tiles on top of a dark base map
+    const baseLayer = L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+      { subdomains: 'abcd', maxZoom: 19 }
+    );
+    radarMap.addLayer(baseLayer);
+
     radarLayer = L.tileLayer(
       'https://tilecache.rainviewer.com/radar/{z}/{x}/{y}/2/1_1.png',
-      { crossOrigin: true, tileSize: 512 }
+      { crossOrigin: true, tileSize: 512, opacity: 0.7 }
     );
 
     radarMap.addLayer(radarLayer);
