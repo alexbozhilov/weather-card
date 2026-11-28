@@ -430,7 +430,7 @@ function windDir(deg) {
 }
 
 // ─── Weather Radar Map (RainViewer) ───
-let radarMap = null;
+let radarMapObj = null;
 let radarLayer = null;
 let radarTimestamps = [];
 let radarFrameIndex = 0;
@@ -449,7 +449,11 @@ function initRadarMap() {
   }
 
   try {
-    radarMap = L.map('radarMap', {
+    const mapEl = document.getElementById('radarMap');
+    if (!mapEl) throw new Error('Map container not found');
+
+    // Pass element object directly (not ID string) to avoid DOM/global name conflicts
+    radarMapObj = L.map(mapEl, {
       center: [41.98, -87.66],
       zoom: 9,
       zoomControl: true,
@@ -469,7 +473,7 @@ function initRadarMap() {
 
     // Invalidate size now that the map is created (container may have been hidden)
     setTimeout(() => {
-      if (radarMap) radarMap.invalidateSize();
+      if (radarMapObj) radarMapObj.invalidateSize();
     }, 100);
 
     // Load available timestamps
@@ -539,20 +543,20 @@ function initRadarMap() {
 }
 
 function updateRadarFrame() {
-  if (!radarMap || radarTimestamps.length === 0) return;
+  if (!radarMapObj || radarTimestamps.length === 0) return;
 
   // Remove old layer and add new one with updated timestamp
   const frame = radarTimestamps[radarFrameIndex];
 
   // Remove existing radar layer if present (may not exist on first call)
-  if (radarLayer && radarMap.hasLayer(radarLayer)) {
-    radarMap.removeLayer(radarLayer);
+  if (radarLayer && radarMapObj.hasLayer(radarLayer)) {
+    radarMapObj.removeLayer(radarLayer);
   }
 
   // Use the session path from the API response for tile URLs
   const url = `https://tilecache.rainviewer.com${frame.path}/{z}/{x}/{y}/2/1_1.png`;
   radarLayer = L.tileLayer(url, { crossOrigin: true, tileSize: 512, opacity: 0.7 });
-  radarMap.addLayer(radarLayer);
+  radarMapObj.addLayer(radarLayer);
 
   document.getElementById('radarTime').textContent = formatRadarTime(
     new Date(frame.time * 1000)
@@ -690,10 +694,10 @@ async function fetchWeather() {
     document.getElementById('weatherContent').style.display = 'block';
 
     // Initialize radar map now that the container is visible
-    if (!radarMap) {
+    if (!radarMapObj) {
       initRadarMap();
     } else {
-      setTimeout(() => radarMap.invalidateSize(), 100);
+      setTimeout(() => radarMapObj.invalidateSize(), 100);
     }
 
   } catch (err) {
