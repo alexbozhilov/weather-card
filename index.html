@@ -459,7 +459,7 @@ function initRadarMap() {
 
     // RainViewer radar tiles (free, no API key)
     radarLayer = L.tileLayer(
-      'https://tile.rainviewer.com.eu/radar/{z}/{x}/{y}/2/1_1.png',
+      'https://tilecache.rainviewer.com/radar/{z}/{x}/{y}/2/1_1.png',
       { crossOrigin: true, tileSize: 512 }
     );
 
@@ -542,7 +542,7 @@ function updateRadarFrame() {
   // Remove old layer and add new one with updated timestamp
   const frame = radarTimestamps[radarFrameIndex];
   // Use the session path from the API response for tile URLs
-  const url = `https://tile.rainviewer.com${frame.path}/{z}/{x}/{y}/2/1_1.png`;
+  const url = `https://tilecache.rainviewer.com${frame.path}/{z}/{x}/{y}/2/1_1.png`;
 
   if (radarLayer) {
     radarMap.removeLayer(radarLayer);
