@@ -466,7 +466,7 @@ function initRadarMap() {
       'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
       { subdomains: 'abcd', maxZoom: 19 }
     );
-    radarMap.addLayer(baseLayer);
+    radarMapObj.addLayer(baseLayer);
 
     // Don't add default radar layer yet — RainViewer requires a session path
     // The actual radar layer will be added after the API responds
