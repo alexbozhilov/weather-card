@@ -474,15 +474,16 @@ function initRadarMap() {
     fetch('https://api.rainviewer.com/public/weather-maps.json')
       .then(r => r.json())
       .then(data => {
-        const radar = data.radar?.current || [];
+        // RainViewer API returns 'past' and 'nowcast', NOT 'current'
+        const radar = data.radar?.nowcast?.filter(f => f.time) || data.radar?.past || [];
         if (radar.length > 0) {
-          radarTimestamps = radar.map(r => r.time);
+          radarTimestamps = radar.map(r => ({ time: r.time, path: r.path }));
           // Start from the most recent frame
           radarFrameIndex = radarTimestamps.length - 1;
           updateRadarFrame();
 
           document.getElementById('radarTime').textContent = formatRadarTime(
-            new Date(radarTimestamps[radarFrameIndex] * 1000)
+            new Date(radarTimestamps[radarFrameIndex].time * 1000)
           );
         } else {
           console.warn('No radar frames available');
@@ -539,8 +540,9 @@ function updateRadarFrame() {
   if (!radarMap || !radarLayer || radarTimestamps.length === 0) return;
 
   // Remove old layer and add new one with updated timestamp
-  const ts = radarTimestamps[radarFrameIndex];
-  const url = `https://tile.rainviewer.com.eu/radar/${ts}/512/{z}/{x}/{y}/2/1_1.png`;
+  const frame = radarTimestamps[radarFrameIndex];
+  // Use the session path from the API response for tile URLs
+  const url = `https://tile.rainviewer.com${frame.path}/{z}/{x}/{y}/2/1_1.png`;
 
   if (radarLayer) {
     radarMap.removeLayer(radarLayer);
@@ -550,7 +552,7 @@ function updateRadarFrame() {
   radarMap.addLayer(radarLayer);
 
   document.getElementById('radarTime').textContent = formatRadarTime(
-    new Date(ts * 1000)
+    new Date(frame.time * 1000)
   );
 }
 
